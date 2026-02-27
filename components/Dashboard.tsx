@@ -86,9 +86,6 @@ export default function Dashboard({
       <header className="mb-8">
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div>
-            <div className="label-mono mb-1.5 tracking-[0.18em]">
-              SPEC. NO: HY-SEC-PC-2024 &nbsp;/&nbsp; REV-C &nbsp;/&nbsp; 재단 정보보호팀
-            </div>
             <h1 className="text-2xl md:text-3xl font-bold text-[#0D1F3C] leading-tight">
               한영자 희망 장학재단
             </h1>
