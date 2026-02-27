@@ -1,7 +1,8 @@
 'use client';
 
-import { Calendar, Clock, RefreshCw, ShieldCheck, AlertTriangle, ShieldX } from 'lucide-react';
+import { Calendar, Clock, RefreshCw, ShieldCheck, AlertTriangle, ShieldX, Wifi, WifiOff } from 'lucide-react';
 import type { ChecklistItem } from '@/lib/checklistData';
+import type { ConnectionStatus } from '@/app/page';
 import ComplianceGauge from './ComplianceGauge';
 import ChecklistSection from './ChecklistSection';
 
@@ -16,6 +17,7 @@ interface Props {
   complianceRate: number;
   checkedCount: number;
   totalItems: number;
+  connectionStatus: ConnectionStatus;
 }
 
 export default function Dashboard({
@@ -29,6 +31,7 @@ export default function Dashboard({
   complianceRate,
   checkedCount,
   totalItems,
+  connectionStatus,
 }: Props) {
   const now = new Date();
   const isMonday = now.getDay() === 1;
@@ -96,6 +99,28 @@ export default function Dashboard({
 
           <div className="flex flex-col items-end gap-2">
             <div className="font-mono text-[11px] text-[#0D1F3C]/45">{dateStr}</div>
+
+            {/* Firebase 연결 상태 인디케이터 */}
+            {connectionStatus === 'connected' && (
+              <div className="flex items-center gap-1.5 font-mono text-[10px] text-green-600">
+                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                <Wifi size={10} />
+                실시간 동기화 중
+              </div>
+            )}
+            {connectionStatus === 'connecting' && (
+              <div className="flex items-center gap-1.5 font-mono text-[10px] text-yellow-600">
+                <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse" />
+                연결 중…
+              </div>
+            )}
+            {connectionStatus === 'error' && (
+              <div className="flex items-center gap-1.5 font-mono text-[10px] text-red-500">
+                <WifiOff size={10} />
+                연결 오류
+              </div>
+            )}
+
             <button
               onClick={onReset}
               className="flex items-center gap-1.5 px-3 py-1.5 border border-[#0D1F3C]/20 hover:border-[#E85D04] text-[11px] font-mono text-[#0D1F3C]/45 hover:text-[#E85D04] transition-colors rounded-sm"
@@ -280,10 +305,10 @@ export default function Dashboard({
           한영자 희망 장학재단 정보보호팀 &nbsp;//&nbsp; 개인정보 전용 PC 운영 지침
         </div>
         <div className="font-mono text-[9px] text-[#0D1F3C]/25 tracking-wider">
-          체크 이력은 이 기기의 브라우저(LocalStorage)에만 저장되며 서버로 전송되지 않습니다
+          체크 데이터는 Firebase Realtime Database에 실시간 저장 · 공유됩니다
         </div>
         <div className="font-mono text-[9px] text-[#0D1F3C]/20 mt-0.5">
-          일일 체크 데이터는 매일 자정에 자동 갱신됩니다 &nbsp;|&nbsp; 주간 체크는 매주 월요일 갱신
+          일일 체크는 매일 자정 자동 갱신 &nbsp;|&nbsp; 주간 체크는 매주 월요일 갱신
         </div>
       </footer>
     </main>

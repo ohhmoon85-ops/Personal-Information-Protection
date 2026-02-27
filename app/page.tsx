@@ -1,88 +1,100 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { ref, onValue, set, off } from 'firebase/database';
+import { db } from '@/lib/firebase';
 import { dailyItems, weeklyItems } from '@/lib/checklistData';
 import Dashboard from '@/components/Dashboard';
 
-// ── LocalStorage key helpers ──────────────────────────────────────────────────
-function getDailyStorageKey(): string {
+export type ConnectionStatus = 'connecting' | 'connected' | 'error';
+
+// ── 날짜 키 헬퍼 ──────────────────────────────────────────────────────────────
+function makeDailyKey(): string {
   const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `hy_security_daily_${yyyy}-${mm}-${dd}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function getWeeklyStorageKey(): string {
+function makeWeeklyKey(): string {
   const d = new Date();
-  // Find Monday of the current week
-  const day = d.getDay(); // 0=Sun, 1=Mon, …
-  const diff = day === 0 ? -6 : 1 - day; // offset to Monday
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day; // 이번 주 월요일로 오프셋
   const monday = new Date(d);
   monday.setDate(d.getDate() + diff);
-  const yyyy = monday.getFullYear();
-  const mm = String(monday.getMonth() + 1).padStart(2, '0');
-  const dd = String(monday.getDate()).padStart(2, '0');
-  return `hy_security_weekly_${yyyy}-${mm}-${dd}`;
+  return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
 }
 
-function loadChecks(key: string): Record<string, boolean> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveChecks(key: string, checks: Record<string, boolean>): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(checks));
-  } catch {
-    // localStorage quota exceeded or unavailable — silently fail
-  }
-}
-
-// ── Main Page ─────────────────────────────────────────────────────────────────
+// ── 메인 페이지 ───────────────────────────────────────────────────────────────
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [dailyChecks, setDailyChecks] = useState<Record<string, boolean>>({});
   const [weeklyChecks, setWeeklyChecks] = useState<Record<string, boolean>>({});
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
 
-  // Hydrate from LocalStorage after mount (avoids SSR mismatch)
+  // 세션 중 날짜가 바뀌지 않으므로 한 번만 계산
+  const dailyPath = useMemo(() => `security/daily/${makeDailyKey()}`, []);
+  const weeklyPath = useMemo(() => `security/weekly/${makeWeeklyKey()}`, []);
+
+  // ── Firebase 실시간 구독 ──
   useEffect(() => {
-    setDailyChecks(loadChecks(getDailyStorageKey()));
-    setWeeklyChecks(loadChecks(getWeeklyStorageKey()));
-    setMounted(true);
-  }, []);
+    const dailyRef  = ref(db, dailyPath);
+    const weeklyRef = ref(db, weeklyPath);
 
-  const handleDailyToggle = useCallback((id: string) => {
-    setDailyChecks((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
-      saveChecks(getDailyStorageKey(), next);
-      return next;
+    // 일일 체크 구독 — 연결 상태도 이 리스너에서 판단
+    onValue(
+      dailyRef,
+      (snapshot) => {
+        setDailyChecks(snapshot.val() ?? {});
+        setConnectionStatus('connected');
+        setMounted(true);
+      },
+      (error) => {
+        console.error('[Firebase] daily read error:', error);
+        setConnectionStatus('error');
+        setMounted(true);
+      },
+    );
+
+    // 주간 체크 구독
+    onValue(weeklyRef, (snapshot) => {
+      setWeeklyChecks(snapshot.val() ?? {});
     });
-  }, []);
 
-  const handleWeeklyToggle = useCallback((id: string) => {
-    setWeeklyChecks((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
-      saveChecks(getWeeklyStorageKey(), next);
-      return next;
-    });
-  }, []);
+    return () => {
+      off(dailyRef);
+      off(weeklyRef);
+    };
+  }, [dailyPath, weeklyPath]);
 
-  const handleReset = useCallback(() => {
-    const emptyDaily: Record<string, boolean> = {};
-    const emptyWeekly: Record<string, boolean> = {};
-    setDailyChecks(emptyDaily);
-    setWeeklyChecks(emptyWeekly);
-    saveChecks(getDailyStorageKey(), emptyDaily);
-    saveChecks(getWeeklyStorageKey(), emptyWeekly);
-  }, []);
+  // ── 핸들러: 개별 항목 토글 (낙관적 업데이트 → Firebase 기록) ──
+  const handleDailyToggle = useCallback(
+    (id: string) => {
+      const newValue = !dailyChecks[id];
+      setDailyChecks((prev) => ({ ...prev, [id]: newValue }));
+      set(ref(db, `${dailyPath}/${id}`), newValue).catch(console.error);
+    },
+    [dailyChecks, dailyPath],
+  );
 
-  // ── Compliance calculation ──
+  const handleWeeklyToggle = useCallback(
+    (id: string) => {
+      const newValue = !weeklyChecks[id];
+      setWeeklyChecks((prev) => ({ ...prev, [id]: newValue }));
+      set(ref(db, `${weeklyPath}/${id}`), newValue).catch(console.error);
+    },
+    [weeklyChecks, weeklyPath],
+  );
+
+  // ── 핸들러: 오늘 전체 초기화 ──
+  const handleReset = useCallback(async () => {
+    setDailyChecks({});
+    setWeeklyChecks({});
+    await Promise.all([
+      set(ref(db, dailyPath), null),
+      set(ref(db, weeklyPath), null),
+    ]);
+  }, [dailyPath, weeklyPath]);
+
+  // ── 준수율 계산 ──
   const totalItems = dailyItems.length + weeklyItems.length;
   const checkedCount =
     Object.values(dailyChecks).filter(Boolean).length +
@@ -90,13 +102,16 @@ export default function Home() {
   const complianceRate =
     totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
 
-  // Skeleton while hydrating to avoid flicker
+  // ── Firebase 연결 전 스켈레톤 ──
   if (!mounted) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
+        <div className="text-center space-y-2">
           <div className="font-mono text-xs text-[#0D1F3C]/30 tracking-widest animate-pulse">
-            INITIALIZING SECURITY DASHBOARD…
+            CONNECTING TO SECURITY DATABASE…
+          </div>
+          <div className="font-mono text-[9px] text-[#0D1F3C]/20 tracking-wider">
+            Firebase Realtime Database
           </div>
         </div>
       </div>
@@ -115,6 +130,7 @@ export default function Home() {
       complianceRate={complianceRate}
       checkedCount={checkedCount}
       totalItems={totalItems}
+      connectionStatus={connectionStatus}
     />
   );
 }
