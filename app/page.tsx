@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { ref, onValue, set, off } from 'firebase/database';
+import { ref, onValue, set, off, get } from 'firebase/database';
 import { db } from '@/lib/firebase';
 import { dailyItems, weeklyItems } from '@/lib/checklistData';
 import Dashboard from '@/components/Dashboard';
+import type { DailyHistoryRecord, WeeklyHistoryRecord } from '@/components/HistoryPanel';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'error';
 
@@ -29,10 +30,14 @@ export default function Home() {
   const [dailyChecks, setDailyChecks] = useState<Record<string, boolean>>({});
   const [weeklyChecks, setWeeklyChecks] = useState<Record<string, boolean>>({});
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
+  const [dailyHistory, setDailyHistory] = useState<DailyHistoryRecord[]>([]);
+  const [weeklyHistory, setWeeklyHistory] = useState<WeeklyHistoryRecord[]>([]);
 
   // 세션 중 날짜가 바뀌지 않으므로 한 번만 계산
   const dailyPath = useMemo(() => `security/daily/${makeDailyKey()}`, []);
   const weeklyPath = useMemo(() => `security/weekly/${makeWeeklyKey()}`, []);
+  const todayKey = useMemo(() => makeDailyKey(), []);
+  const thisWeekKey = useMemo(() => makeWeeklyKey(), []);
 
   // ── Firebase 실시간 구독 ──
   useEffect(() => {
@@ -64,6 +69,45 @@ export default function Home() {
       off(weeklyRef);
     };
   }, [dailyPath, weeklyPath]);
+
+  // ── 과거 이력 한 번만 로드 ──
+  useEffect(() => {
+    // 일일 이력
+    get(ref(db, 'security/daily')).then((snapshot) => {
+      if (!snapshot.exists()) return;
+      const allDays = snapshot.val() as Record<string, Record<string, boolean>>;
+      const records: DailyHistoryRecord[] = Object.entries(allDays)
+        .filter(([date]) => date !== todayKey)
+        .map(([date, checks]) => {
+          const values = Object.values(checks ?? {});
+          const checkedCount = values.filter(Boolean).length;
+          const total = dailyItems.length;
+          const rate = total > 0 ? Math.round((checkedCount / total) * 100) : 0;
+          return { date, checkedCount, totalItems: total, rate };
+        })
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 30);
+      setDailyHistory(records);
+    }).catch(console.error);
+
+    // 주간 이력
+    get(ref(db, 'security/weekly')).then((snapshot) => {
+      if (!snapshot.exists()) return;
+      const allWeeks = snapshot.val() as Record<string, Record<string, boolean>>;
+      const records: WeeklyHistoryRecord[] = Object.entries(allWeeks)
+        .filter(([weekStart]) => weekStart !== thisWeekKey)
+        .map(([weekStartDate, checks]) => {
+          const values = Object.values(checks ?? {});
+          const checkedCount = values.filter(Boolean).length;
+          const total = weeklyItems.length;
+          const rate = total > 0 ? Math.round((checkedCount / total) * 100) : 0;
+          return { weekStartDate, checkedCount, totalItems: total, rate };
+        })
+        .sort((a, b) => b.weekStartDate.localeCompare(a.weekStartDate))
+        .slice(0, 12);
+      setWeeklyHistory(records);
+    }).catch(console.error);
+  }, [todayKey, thisWeekKey]);
 
   // ── 핸들러: 개별 항목 토글 (낙관적 업데이트 → Firebase 기록) ──
   const handleDailyToggle = useCallback(
@@ -131,6 +175,8 @@ export default function Home() {
       checkedCount={checkedCount}
       totalItems={totalItems}
       connectionStatus={connectionStatus}
+      dailyHistory={dailyHistory}
+      weeklyHistory={weeklyHistory}
     />
   );
 }

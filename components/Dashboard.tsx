@@ -5,6 +5,8 @@ import type { ChecklistItem } from '@/lib/checklistData';
 import type { ConnectionStatus } from '@/app/page';
 import ComplianceGauge from './ComplianceGauge';
 import ChecklistSection from './ChecklistSection';
+import HistoryPanel from './HistoryPanel';
+import type { DailyHistoryRecord, WeeklyHistoryRecord } from './HistoryPanel';
 
 interface Props {
   dailyItems: ChecklistItem[];
@@ -18,6 +20,8 @@ interface Props {
   checkedCount: number;
   totalItems: number;
   connectionStatus: ConnectionStatus;
+  dailyHistory: DailyHistoryRecord[];
+  weeklyHistory: WeeklyHistoryRecord[];
 }
 
 export default function Dashboard({
@@ -32,6 +36,8 @@ export default function Dashboard({
   checkedCount,
   totalItems,
   connectionStatus,
+  dailyHistory,
+  weeklyHistory,
 }: Props) {
   const now = new Date();
   const isMonday = now.getDay() === 1;
@@ -273,7 +279,7 @@ export default function Dashboard({
       {/* ════════════════════════════════
           SECTION 03 — WEEKLY CHECKLIST
       ════════════════════════════════ */}
-      <div className="mb-10">
+      <div className="mb-6">
         <ChecklistSection
           sectionId="SECTION 03"
           sectionLabel="주간 점검 — 운영 지침 제6조"
@@ -296,6 +302,11 @@ export default function Dashboard({
           onToggle={onWeeklyToggle}
         />
       </div>
+
+      {/* ════════════════════════════════
+          SECTION 04 — COMPLIANCE HISTORY
+      ════════════════════════════════ */}
+      <HistoryPanel dailyHistory={dailyHistory} weeklyHistory={weeklyHistory} />
 
       {/* ════════════════════════════════
           FOOTER
