@@ -120,4 +120,13 @@ export const weeklyItems: ChecklistItem[] = [
       '물리적 USB 포트 락커의 우회 시도를 소프트웨어 로그로 이중 감지합니다. 내부자 위협 및 외부 침입 징후를 조기에 파악할 수 있으며, 반복 시도 시 물리 보안 강화 조치 여부를 결정하는 근거 데이터가 됩니다.',
     category: 'software',
   },
+  {
+    id: 'weekly_dlp',
+    label: 'DLP 설정 활성화 상태 확인 — 파일 유출 차단 기능 점검',
+    detail:
+      '① Windows Defender "제어된 폴더 액세스" 활성화 여부 확인 (Windows 보안 → 바이러스 및 위협 방지 → 랜섬웨어 방지). ② 이동식 저장매체(USB 드라이브 등) 쓰기 차단 설정이 유지되고 있는지 확인. ③ 클라우드 스토리지(Google Drive, Dropbox 등) 및 개인 이메일로의 파일 업로드가 차단되어 있는지 확인',
+    tooltip:
+      'DLP(Data Loss Prevention)는 개인정보가 인가되지 않은 경로(인터넷 업로드, 외부 저장매체)로 유출되는 것을 차단합니다. 설정이 비활성화되거나 우회될 경우 개인정보보호법 제29조 안전조치 의무 위반에 해당할 수 있으므로 주간 단위 확인이 필수입니다.',
+    category: 'software',
+  },
 ];
